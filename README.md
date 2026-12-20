@@ -55,6 +55,8 @@ The same isomorphic verifier that runs in the browser at
 verdict can never diverge from the site. Built from Throndar's verifiers; the pinned keys
 are the ones published at [throndar.ai/status](https://throndar.ai/status).
 
+The CLI reads at most 4,000,001 bytes from a file or stdin and rejects input above 4,000,000 bytes before parsing or signature verification. The limit applies to raw UTF-8 bytes, including when stdin remains open.
+
 ## License
 
 MIT — see [LICENSE](./LICENSE).

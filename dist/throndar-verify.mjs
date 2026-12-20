@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // tools/verify-cli/cli.ts
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { closeSync, openSync, readSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
 // node_modules/@noble/hashes/utils.js
@@ -4578,8 +4578,19 @@ function usage(msg) {
   process.exit(2);
 }
 var MAX_BYTES = 4e6;
+var TOO_LARGE = "input too large (> 4 MB)";
+function readBounded(fd) {
+  const buffer = Buffer.alloc(MAX_BYTES + 1);
+  let size = 0;
+  while (size < buffer.length) {
+    const read = readSync(fd, buffer, size, buffer.length - size, null);
+    if (read === 0) break;
+    size += read;
+  }
+  return size > MAX_BYTES ? null : buffer.toString("utf8", 0, size);
+}
 function verifyText(source, text, requireOrigin) {
-  if (text.length > MAX_BYTES) return { source, read: false, pass: false, error: "input too large (> 4 MB)" };
+  if (Buffer.byteLength(text, "utf8") > MAX_BYTES) return { source, read: false, pass: false, error: TOO_LARGE };
   let obj;
   try {
     obj = JSON.parse(text);
@@ -4602,10 +4613,16 @@ function expand(arg) {
 function readFile(file, requireOrigin) {
   let text;
   try {
-    text = readFileSync(file, "utf8");
+    const fd = openSync(file, "r");
+    try {
+      text = readBounded(fd);
+    } finally {
+      closeSync(fd);
+    }
   } catch (e) {
     return { source: file, read: false, pass: false, error: `cannot read: ${e instanceof Error ? e.message : String(e)}` };
   }
+  if (text === null) return { source: file, read: false, pass: false, error: TOO_LARGE };
   return verifyText(file, text, requireOrigin);
 }
 function line(r) {
@@ -4637,11 +4654,11 @@ function main(argv) {
   if (paths.length === 0) {
     let text;
     try {
-      text = readFileSync(0, "utf8");
+      text = readBounded(0);
     } catch (e) {
       usage(`cannot read stdin: ${e instanceof Error ? e.message : String(e)}`);
     }
-    results.push(verifyText("(stdin)", text, requireOrigin));
+    results.push(text === null ? { source: "(stdin)", read: false, pass: false, error: TOO_LARGE } : verifyText("(stdin)", text, requireOrigin));
   } else {
     const files = paths.flatMap(expand);
     if (files.length === 0) usage("no .json bundles found in the given path(s)");
