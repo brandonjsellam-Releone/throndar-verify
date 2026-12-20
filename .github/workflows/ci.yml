@@ -31,6 +31,8 @@ jobs:
           fi
       - name: Oversized open stdin must fail before EOF
         run: node test/bounded-input.test.mjs
+      - name: Oversized batch must fail before verification
+        run: node test/batch-limit.test.mjs
       - name: Co-signature gating regression test
         run: |
           node test/make-fixtures.mjs
