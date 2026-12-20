@@ -49,11 +49,14 @@ Any non-zero fails a CI step. All six proof kinds are auto-detected per file.
 
 ## How it verifies
 
-The same isomorphic verifier that runs in the browser at
-[throndar.ai/verify/offline](https://throndar.ai/verify/offline) and behind the HTTP API at
-`POST https://throndar.ai/api/v1/verify` — one implementation, three channels, so a CLI
-verdict can never diverge from the site. Built from Throndar's verifiers; the pinned keys
-are the ones published at [throndar.ai/status](https://throndar.ai/status).
+Built from Throndar's verifiers with public keys pinned into this published bundle. The
+standalone bundle enforces a present Falcon co-signature, including one without a matching
+key; the current web verifier treats Falcon as advisory. Check each channel's reported
+verdict and do not assume they are identical for that case. The pinned keys are the ones
+published at [throndar.ai/status](https://throndar.ai/status).
+
+The CLI reads at most 4,000,001 bytes from a file or stdin and rejects input above 4,000,000 bytes before parsing or signature verification. The limit applies to raw UTF-8 bytes, including when stdin remains open.
+Batch verification accepts at most 64 bundle files and inspects at most 4,096 entries per directory. A larger batch exits 2 before reading any proof; split larger collections into separate invocations.
 
 ## License
 

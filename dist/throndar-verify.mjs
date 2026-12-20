@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // tools/verify-cli/cli.ts
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { closeSync, opendirSync, openSync, readSync, statSync } from "node:fs";
 import path from "node:path";
 
 // node_modules/@noble/hashes/utils.js
@@ -4578,8 +4578,21 @@ function usage(msg) {
   process.exit(2);
 }
 var MAX_BYTES = 4e6;
+var TOO_LARGE = "input too large (> 4 MB)";
+var MAX_BATCH_FILES = 64;
+var MAX_DIR_ENTRIES = 4096;
+function readBounded(fd) {
+  const buffer = Buffer.alloc(MAX_BYTES + 1);
+  let size = 0;
+  while (size < buffer.length) {
+    const read = readSync(fd, buffer, size, buffer.length - size, null);
+    if (read === 0) break;
+    size += read;
+  }
+  return size > MAX_BYTES ? null : buffer.toString("utf8", 0, size);
+}
 function verifyText(source, text, requireOrigin) {
-  if (text.length > MAX_BYTES) return { source, read: false, pass: false, error: "input too large (> 4 MB)" };
+  if (Buffer.byteLength(text, "utf8") > MAX_BYTES) return { source, read: false, pass: false, error: TOO_LARGE };
   let obj;
   try {
     obj = JSON.parse(text);
@@ -4589,7 +4602,7 @@ function verifyText(source, text, requireOrigin) {
   const verdict = verifyBundleObject(obj);
   return { source, read: !verdict.error, pass: passes(verdict, requireOrigin), verdict, error: verdict.error };
 }
-function expand(arg) {
+function expand(arg, remaining) {
   let st;
   try {
     st = statSync(arg);
@@ -4597,15 +4610,34 @@ function expand(arg) {
     return [arg];
   }
   if (!st.isDirectory()) return [arg];
-  return readdirSync(arg).filter((f) => f.toLowerCase().endsWith(".json")).sort().map((f) => path.join(arg, f));
+  const dir = opendirSync(arg);
+  const files = [];
+  let entries = 0;
+  try {
+    for (let entry = dir.readSync(); entry; entry = dir.readSync()) {
+      if (++entries > MAX_DIR_ENTRIES) return null;
+      if (!entry.name.toLowerCase().endsWith(".json")) continue;
+      if (files.length >= remaining) return null;
+      files.push(path.join(arg, entry.name));
+    }
+  } finally {
+    dir.closeSync();
+  }
+  return files.sort();
 }
 function readFile(file, requireOrigin) {
   let text;
   try {
-    text = readFileSync(file, "utf8");
+    const fd = openSync(file, "r");
+    try {
+      text = readBounded(fd);
+    } finally {
+      closeSync(fd);
+    }
   } catch (e) {
     return { source: file, read: false, pass: false, error: `cannot read: ${e instanceof Error ? e.message : String(e)}` };
   }
+  if (text === null) return { source: file, read: false, pass: false, error: TOO_LARGE };
   return verifyText(file, text, requireOrigin);
 }
 function line(r) {
@@ -4637,13 +4669,19 @@ function main(argv) {
   if (paths.length === 0) {
     let text;
     try {
-      text = readFileSync(0, "utf8");
+      text = readBounded(0);
     } catch (e) {
       usage(`cannot read stdin: ${e instanceof Error ? e.message : String(e)}`);
     }
-    results.push(verifyText("(stdin)", text, requireOrigin));
+    results.push(text === null ? { source: "(stdin)", read: false, pass: false, error: TOO_LARGE } : verifyText("(stdin)", text, requireOrigin));
   } else {
-    const files = paths.flatMap(expand);
+    if (paths.length > MAX_BATCH_FILES) usage(`too many bundle files (max ${MAX_BATCH_FILES})`);
+    const files = [];
+    for (const arg of paths) {
+      const expanded = expand(arg, MAX_BATCH_FILES - files.length);
+      if (expanded === null) usage(`too many bundle files or directory entries (max ${MAX_BATCH_FILES} files / ${MAX_DIR_ENTRIES} entries)`);
+      files.push(...expanded);
+    }
     if (files.length === 0) usage("no .json bundles found in the given path(s)");
     for (const f of files) results.push(readFile(f, requireOrigin));
   }
