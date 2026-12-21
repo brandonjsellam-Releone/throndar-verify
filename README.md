@@ -57,6 +57,7 @@ published at [throndar.ai/status](https://throndar.ai/status).
 
 The CLI reads at most 4,000,001 bytes from a file or stdin and rejects input above 4,000,000 bytes before parsing or signature verification. The limit applies to raw UTF-8 bytes, including when stdin remains open.
 Batch verification accepts at most 64 bundle files and inspects at most 4,096 entries per directory. A larger batch exits 2 before reading any proof; split larger collections into separate invocations.
+The 64-file count applies after directory expansion: empty directories consume no file slot, and explicit file paths cannot bypass the cap after a directory fills it.
 
 ## License
 

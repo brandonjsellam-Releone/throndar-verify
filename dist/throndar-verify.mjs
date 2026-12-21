@@ -4607,9 +4607,9 @@ function expand(arg, remaining) {
   try {
     st = statSync(arg);
   } catch {
-    return [arg];
+    return remaining > 0 ? [arg] : null;
   }
-  if (!st.isDirectory()) return [arg];
+  if (!st.isDirectory()) return remaining > 0 ? [arg] : null;
   const dir = opendirSync(arg);
   const files = [];
   let entries = 0;
@@ -4675,7 +4675,6 @@ function main(argv) {
     }
     results.push(text === null ? { source: "(stdin)", read: false, pass: false, error: TOO_LARGE } : verifyText("(stdin)", text, requireOrigin));
   } else {
-    if (paths.length > MAX_BATCH_FILES) usage(`too many bundle files (max ${MAX_BATCH_FILES})`);
     const files = [];
     for (const arg of paths) {
       const expanded = expand(arg, MAX_BATCH_FILES - files.length);
